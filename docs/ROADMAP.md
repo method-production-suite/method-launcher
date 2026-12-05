@@ -231,10 +231,7 @@ its part as of 2026-11-06 (spec §9.1), apart from the signature below.
   publishes `SHA256SUMS`. The earlier `recent.json` shape and `%LOCALAPPDATA%` stay on purpose
   (the first for copies installed before the rule, the second because Method Budget keeps its
   data there).
-- **[missing] S** A look at `craft-ipc` (SUITE-STANDARDS.md §9, adopted 2026-12-05): instance
-  discovery, launch on demand and focus hand-off from `storytold/craft-libs` at the suite rev.
-  First, MOrg's answer on its loopback TCP listener (§5): at that rev it binds only when the
-  app passes a port, so it can stay off at run time, but it has no build feature to leave it
-  out. Then weigh what the launcher gains: today it finds, opens and brings an app forward
-  through the system; craft-ipc pays off when the apps run its server too (Open Sample into an
-  app that is already open, for one). Report to MOrg before adding the dependency.
+- **Not adopted: `craft-ipc`** (MOrg, 2026-12-05; SUITE-STANDARDS.md §9). Its discovery uses
+  a shared run folder with ArtCraft's apps, it reads ArtCraft's launcher install record, and
+  its loopback TCP listener can be turned off at run time but not left out of the build. If two
+  of our apps ever need to talk, a small crate in method-libs does it.
