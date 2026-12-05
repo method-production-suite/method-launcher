@@ -1709,7 +1709,7 @@ dependencies = [
 name = "launcher-core"
 version = "0.2.4"
 dependencies = [
- "minisign-verify",
+ "minisign-verify 0.3.0",
  "serde_json",
  "sha2 0.11.1",
 ]
@@ -1840,7 +1840,7 @@ source = "git+https://github.com/method-production-suite/method-libs?rev=fa7d430
 dependencies = [
  "base64",
  "flate2",
- "minisign-verify",
+ "minisign-verify 0.2.5",
  "plist",
  "semver",
  "serde",
@@ -1866,6 +1866,12 @@ name = "minisign-verify"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "22f9645cb765ea72b8111f36c522475d2daa0d22c957a9826437e97534bc4e9e"
+
+[[package]]
+name = "minisign-verify"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "871285dc19d8d0ebe0eef3d0e99a205f2a71363b122632cbbfa4a6c370a960ce"
 
 [[package]]
 name = "miniz_oxide"
