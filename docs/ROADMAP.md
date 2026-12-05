@@ -95,9 +95,9 @@ version).
 - None waiting. `clipboard-win` 5.4.3 turned 14 days old on 2026-11-06, so its line is out of
   `scripts/crate-age-exceptions.txt`, and the owner's override, which named release v0.2.2
   only, ended with it.
-- **0.2.4 waits for the owner's yes** on its rehearsed commit (every app's signature
-  required, safer installs and launcher updates through an administrator, the ⌘ fix). The
-  owner's hand test of the update through an administrator passed on 2026-11-20.
+- 0.2.4 published 2026-11-21 (every app's signature required, safer installs and launcher
+  updates through an administrator, the ⌘ fix). The owner's hand test of the update through
+  an administrator passed on 2026-11-20.
 - 0.2.3 published 2026-11-18 (each app's signature checked, Open Sample, no growth when left
   open).
 - 0.2.2 published 2026-10-28 (open at login follows a moved launcher, the clearer Linux
@@ -231,3 +231,7 @@ its part as of 2026-11-06 (spec §9.1), apart from the signature below.
   publishes `SHA256SUMS`. The earlier `recent.json` shape and `%LOCALAPPDATA%` stay on purpose
   (the first for copies installed before the rule, the second because Method Budget keeps its
   data there).
+- **Not adopted: `craft-ipc`** (MOrg, 2026-12-05; SUITE-STANDARDS.md §9). Its discovery uses
+  a run folder shared with craft-libs' own apps, it reads their launcher's install record, and
+  its loopback TCP listener can be turned off at run time but not left out of the build. If two
+  of our apps ever need to talk, a small crate in method-libs does it.
