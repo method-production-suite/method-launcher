@@ -232,6 +232,6 @@ its part as of 2026-11-06 (spec §9.1), apart from the signature below.
   (the first for copies installed before the rule, the second because Method Budget keeps its
   data there).
 - **Not adopted: `craft-ipc`** (MOrg, 2026-12-05; SUITE-STANDARDS.md §9). Its discovery uses
-  a shared run folder with ArtCraft's apps, it reads ArtCraft's launcher install record, and
+  a run folder shared with craft-libs' own apps, it reads their launcher's install record, and
   its loopback TCP listener can be turned off at run time but not left out of the build. If two
   of our apps ever need to talk, a small crate in method-libs does it.
