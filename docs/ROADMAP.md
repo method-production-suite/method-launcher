@@ -95,9 +95,9 @@ version).
 - None waiting. `clipboard-win` 5.4.3 turned 14 days old on 2026-11-06, so its line is out of
   `scripts/crate-age-exceptions.txt`, and the owner's override, which named release v0.2.2
   only, ended with it.
-- **0.2.4 waits for the owner's yes** on its rehearsed commit (every app's signature
-  required, safer installs and launcher updates through an administrator, the ⌘ fix). The
-  owner's hand test of the update through an administrator passed on 2026-11-20.
+- 0.2.4 published 2026-11-21 (every app's signature required, safer installs and launcher
+  updates through an administrator, the ⌘ fix). The owner's hand test of the update through
+  an administrator passed on 2026-11-20.
 - 0.2.3 published 2026-11-18 (each app's signature checked, Open Sample, no growth when left
   open).
 - 0.2.2 published 2026-10-28 (open at login follows a moved launcher, the clearer Linux
@@ -231,3 +231,10 @@ its part as of 2026-11-06 (spec §9.1), apart from the signature below.
   publishes `SHA256SUMS`. The earlier `recent.json` shape and `%LOCALAPPDATA%` stay on purpose
   (the first for copies installed before the rule, the second because Method Budget keeps its
   data there).
+- **[missing] S** A look at `craft-ipc` (SUITE-STANDARDS.md §9, adopted 2026-12-05): instance
+  discovery, launch on demand and focus hand-off from `storytold/craft-libs` at the suite rev.
+  First, MOrg's answer on its loopback TCP listener (§5): at that rev it binds only when the
+  app passes a port, so it can stay off at run time, but it has no build feature to leave it
+  out. Then weigh what the launcher gains: today it finds, opens and brings an app forward
+  through the system; craft-ipc pays off when the apps run its server too (Open Sample into an
+  app that is already open, for one). Report to MOrg before adding the dependency.
