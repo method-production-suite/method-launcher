@@ -7,3 +7,4 @@
 #   then who approved it, when, and "release vX.Y.Z"; the release workflow honours it for
 #   that tag only.
 # Remove a line once the version is 14 days old.
+pin-project-lite 0.2.19   # every version before 0.2.19 is yanked (soundness fixes in the macro parsing, no RUSTSEC); tokio needs at least 0.2.11, so it cannot be pinned back; published 2026-12-02, 14 days old on 2026-12-16, remove this line then
