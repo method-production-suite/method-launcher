@@ -2,6 +2,8 @@
 //! it is installed here and at which version, whether a newer release is out, and one main
 //! button: Open, Update, or Install. Installing and updating run the checked install of
 //! launcher-sys (spec §4) off the interface thread, one at a time.
+// No console window behind it on Windows.
+#![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
 
 mod flows;
 mod help;
@@ -41,9 +43,29 @@ const WORDMARK_HEIGHT: f32 = 28.0;
 const DARK_INK: egui::Color32 = egui::Color32::from_rgb(0x11, 0x14, 0x17);
 
 fn main() -> eframe::Result<()> {
-    if std::env::args().nth(1).as_deref() == Some("--version") {
-        println!("method-launcher-app {} ({APP_NAME})", env!("CARGO_PKG_VERSION"));
-        return Ok(());
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let word = |n: usize| args.get(n).and_then(|a| a.to_str());
+    #[cfg(feature = "rehearsal")]
+    rehearsal_note(&args);
+    let mut after_update = None;
+    match word(0) {
+        Some("--version") => {
+            println!("method-launcher-app {} ({APP_NAME})", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        // The launcher's own update on Windows, in two halves (launcher_sys::own_update): the
+        // helper that runs the setup, and the launcher it then opens.
+        Some("--finish-update") => std::process::exit(launcher_sys::own_update::finish(args.get(1..).unwrap_or_default())),
+        Some("--after-update") => after_update = word(1).and_then(|how| launcher_sys::own_update::after(how, env!("CARGO_PKG_VERSION"))),
+        #[cfg(feature = "rehearsal")]
+        Some("--rehearse-open") => {
+            // "Another launcher is open", on a machine that can't show one.
+            std::thread::sleep(std::time::Duration::from_secs(120));
+            return Ok(());
+        }
+        #[cfg(feature = "rehearsal")]
+        Some("--rehearse-update") => std::process::exit(rehearse_update()),
+        _ => {}
     }
     let mut viewport = egui::ViewportBuilder::default().with_title(APP_NAME).with_inner_size([1000.0, 820.0]).with_min_inner_size([760.0, 560.0]);
     if let Some(icon) = decode_png(WINDOW_ICON) {
@@ -53,7 +75,41 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     // Puts back a launcher bundle an interrupted self-update left hidden.
     updates::sweep_at_startup();
-    eframe::run_native(APP_NAME, options, Box::new(|cc| Ok(Box::new(Launcher::new(&cc.egui_ctx)))))
+    eframe::run_native(
+        APP_NAME,
+        options,
+        Box::new(move |cc| {
+            let mut launcher = Launcher::new(&cc.egui_ctx);
+            launcher.notice = after_update;
+            Ok(Box::new(launcher))
+        }),
+    )
+}
+
+/// A rehearsal build's note that it started, and how, in the file the test names.
+#[cfg(feature = "rehearsal")]
+fn rehearsal_note(args: &[std::ffi::OsString]) {
+    use std::io::Write;
+    if args.first().is_some_and(|a| a == "--version") {
+        return;
+    }
+    let Some(path) = std::env::var_os("METHOD_LAUNCHER_REHEARSAL_STARTS") else { return };
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let words: Vec<String> = args.iter().take(2).map(|a| a.to_string_lossy().into_owned()).collect();
+        let _ = writeln!(file, "{} {}", env!("CARGO_PKG_VERSION"), words.join(" "));
+    }
+}
+
+/// `--rehearse-update`: the launcher's own update without its window.
+#[cfg(feature = "rehearsal")]
+fn rehearse_update() -> i32 {
+    let updates = updates::Updates::start(&egui::Context::default(), System.data().map(|d| d.join("updates.json")), true);
+    let (line, code) = match updates.rehearse() {
+        Ok(done) => (done, 0),
+        Err(e) => (format!("refused: {e}"), 1),
+    };
+    println!("{line}");
+    code
 }
 
 /// One app as a search found it: where it is, its own icon if it could be read, and the files
@@ -73,6 +129,8 @@ enum Event {
     Catalog(String, Vec<App>),
     /// The launcher's own latest release, when it is newer than this one.
     LauncherNewer(String),
+    /// The launcher's own update didn't install: what to say.
+    OwnUpdateFailed(String),
     Stage(usize, Stage),
     Done(usize, Result<Installed, InstallError>),
 }
@@ -103,8 +161,9 @@ struct Launcher {
     /// The suite's recent files, newest first, each with its app's index.
     recent: Vec<(usize, Recent)>,
     settings: Settings,
-    /// The launcher's own updates, through the suite's updater (spec §5.2).
+    /// The launcher's own updates (spec §5.2), and whether one is being put in place.
     updates: updates::Updates,
+    updating: bool,
     send: mpsc::Sender<Event>,
     receive: mpsc::Receiver<Event>,
     /// Each app's mark, and its own icon once found installed, ready to draw.
@@ -154,6 +213,7 @@ impl Launcher {
                 let settings = Settings::load();
                 updates::Updates::start(ctx, System.data().map(|d| d.join("updates.json")), settings.check_for_updates)
             },
+            updating: false,
             settings: Settings::load(),
             send,
             receive,
@@ -280,6 +340,10 @@ impl Launcher {
                     }
                 }
                 Event::LauncherNewer(version) => self.launcher_newer = Some(version),
+                Event::OwnUpdateFailed(note) => {
+                    self.updating = false;
+                    self.notice = Some((note, true));
+                }
                 Event::Stage(index, stage) => set(&mut self.jobs, index, Job::Running(stage)),
                 Event::Done(index, result) => {
                     let app = self.apps.get(index).map_or("The app", |a| a.name);
@@ -320,12 +384,38 @@ impl Launcher {
         self.check_latest(ctx);
     }
 
+    /// Restart to Update. On Windows and Linux it may wait for a password, so it runs off the
+    /// interface thread, and the launcher closes once the new one is on its way.
+    fn restart_to_update(&mut self, ctx: &egui::Context) {
+        let Some(install) = self.updates.own_install() else {
+            match self.updates.install_and_relaunch() {
+                Ok(()) => std::process::exit(0),
+                Err(note) => self.notice = Some((note, true)),
+            }
+            return;
+        };
+        self.updating = true;
+        let (send, ctx) = (self.send.clone(), ctx.clone());
+        std::thread::spawn(move || match install() {
+            Ok(()) => std::process::exit(0),
+            Err(note) => {
+                let _ = send.send(Event::OwnUpdateFailed(note));
+                ctx.request_repaint();
+            }
+        });
+    }
+
     fn busy(&self) -> bool {
         flows::busy(&self.jobs)
     }
 
     /// Installs or updates these apps, first asking to quit any that are open.
     fn request_install(&mut self, ctx: &egui::Context, batch: Vec<usize>) {
+        // The launcher is about to close and open again, which would stop it.
+        if self.updating {
+            self.notice = Some(("Method Launcher is updating itself. Try again when it opens.".to_string(), false));
+            return;
+        }
         let running = flows::open_now(&batch, self.apps, &self.found, |app, installed| System.is_running(app, installed));
         if running.is_empty() {
             for index in batch {
@@ -904,8 +994,8 @@ impl eframe::App for Launcher {
                     ui.label(egui::RichText::new(checked).size(13.0).color(muted));
                 });
             });
-            // The launcher's own update (spec §5.2): "Update ready, restart to update" on a Mac;
-            // elsewhere, its new version as a download.
+            // The launcher's own update (spec §5.2): "Update ready, restart to update", or, in a
+            // copy that can't replace itself, its new version as a download.
             let status = self.updates.status();
             if let Some(line) = updates::status_line(&status) {
                 if status.said.is_some() {
@@ -919,10 +1009,12 @@ impl eframe::App for Launcher {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 14.0;
                         ui.label(egui::RichText::new(&line).size(14.0));
-                        if status.phase == "ready" && ui.add(accent_button(ui, "Restart to Update", LAUNCHER_ACCENT)).clicked() {
-                            match self.updates.install_and_relaunch() {
-                                Ok(()) => std::process::exit(0),
-                                Err(note) => self.notice = Some((note, true)),
+                        if status.phase == "ready" {
+                            // Never while an app is being installed: closing would stop it.
+                            let free = !self.updating && !self.busy() && self.queue.is_empty();
+                            let button = accent_button(ui, "Restart to Update", LAUNCHER_ACCENT);
+                            if ui.add_enabled(free, button).clicked() {
+                                self.restart_to_update(&ctx);
                             }
                         }
                     });

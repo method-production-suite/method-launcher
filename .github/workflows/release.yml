@@ -134,7 +134,7 @@ jobs:
             exit 1
           fi
           # A tag on a side branch must not build a release.
-          if [ -z "$REHEARSE" ] && ! git merge-base --is-ancestor "$(git rev-list -n 1 "$tag")" origin/main; then
+          if [ -z "$REHEARSE" ] && ! git merge-base --is-ancestor "$(git rev-list -n 1 "refs/tags/$tag")" refs/remotes/origin/main; then
             echo "::error::$tag points at a commit that is not on main."
             exit 1
           fi
@@ -230,6 +230,18 @@ jobs:
           else
             cargo build --release --locked --package method-launcher --bin method-launcher-app
           fi
+          # A rehearsal build takes updates from its own computer, signed with any key it was
+          # given (update-rehearsal.yml): never in a release.
+          built=0
+          for app in target/release/method-launcher-app target/release/method-launcher-app.exe target/*/release/method-launcher-app; do
+            [ -f "$app" ] || continue
+            built=$((built + 1))
+            if grep -aq METHOD_LAUNCHER_REHEARSAL_STARTS "$app"; then
+              echo "::error::$app is a rehearsal build."
+              exit 1
+            fi
+          done
+          [ "$built" -gt 0 ] || { echo "::error::No built launcher was found to check."; exit 1; }
           cargo build --locked --package xtask
 
       - name: Decide what gets signed
