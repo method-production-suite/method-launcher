@@ -49,7 +49,7 @@ pub fn no_window(error: &str) {
 /// What to say: one of two fixed sentences, never the error's own words.
 fn no_window_text(error: &str) -> &'static str {
     if error.to_ascii_lowercase().contains("opengl") {
-        "Method Launcher could not open its window. It needs a graphics driver with OpenGL 2.0 or later. Updating the graphics driver usually fixes this."
+        "Method Launcher could not open its window. It needs a graphics driver with OpenGL 2.0 or later. Updating the graphics driver usually fixes this. Until then you can download the apps from methodproduction.com"
     } else {
         "Method Launcher could not open its window. Restarting the computer may help. If it does not, please tell us at github.com/method-production-suite/method-launcher/issues"
     }
