@@ -75,7 +75,7 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     // Puts back a launcher bundle an interrupted self-update left hidden.
     updates::sweep_at_startup();
-    eframe::run_native(
+    let ended = eframe::run_native(
         APP_NAME,
         options,
         Box::new(move |cc| {
@@ -83,7 +83,12 @@ fn main() -> eframe::Result<()> {
             launcher.notice = after_update;
             Ok(Box::new(launcher))
         }),
-    )
+    );
+    // With no window and, on Windows, no console, this is the only place left to say so.
+    if let Err(e) = &ended {
+        launcher_sys::no_window(&e.to_string());
+    }
+    ended
 }
 
 /// A rehearsal build's note that it started, and how, in the file the test names.

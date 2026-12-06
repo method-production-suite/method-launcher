@@ -36,6 +36,25 @@ use launcher_core::platform::{Folders, Installed, Launch, Locate, Opened};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+/// The launcher's window couldn't open. On Windows, which shows a program's errors nowhere, a
+/// message of the system's own says why; elsewhere the error itself is enough.
+pub fn no_window(error: &str) {
+    let text = no_window_text(error);
+    #[cfg(target_os = "windows")]
+    os::message(text);
+    #[cfg(not(target_os = "windows"))]
+    eprintln!("{text}");
+}
+
+/// What to say: one of two fixed sentences, never the error's own words.
+fn no_window_text(error: &str) -> &'static str {
+    if error.to_ascii_lowercase().contains("opengl") {
+        "Method Launcher could not open its window. It needs a graphics driver with OpenGL 2.0 or later. Updating the graphics driver usually fixes this."
+    } else {
+        "Method Launcher could not open its window. Restarting the computer may help. If it does not, please tell us at github.com/method-production-suite/method-launcher/issues"
+    }
+}
+
 /// This computer.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct System;
@@ -391,6 +410,20 @@ fn start(command: &mut Command) -> Result<(), String> {
     let mut child = command.spawn().map_err(|e| e.to_string())?;
     std::thread::spawn(move || child.wait());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_window_that_will_not_open_says_why() {
+        assert!(super::no_window_text("OpenGL(PainterError(\"egui_glow requires opengl 2.0+. \"))").contains("graphics driver"));
+        assert!(super::no_window_text("something else").contains("tell us"));
+        // They go into a Windows command between single quotes.
+        for error in ["opengl", "x"] {
+            let text = super::no_window_text(error);
+            assert!(text.bytes().all(|b| b.is_ascii_alphanumeric() || b" .,/-".contains(&b)), "{text}");
+        }
+    }
 }
 
 /// No console window flashes up on Windows for the tools the launcher runs.
