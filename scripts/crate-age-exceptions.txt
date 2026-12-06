@@ -1,10 +1,11 @@
 # Exact versions allowed under the 14-day cooldown, read by scripts/check-crate-ages.py
-# (SUITE-STANDARDS.md §6). One "name version" per line, then the reason:
-# - a security fix that cannot wait: name its RUSTSEC id; releases may ship it;
-# - a version that cannot be pinned back: give the date it turns 14 days old; main stays
-#   green, but no release ships it (the release workflow runs the check with --release);
-# - the owner's override for one named release: start the reason "owner-approved override",
-#   then who approved it, when, and "release vX.Y.Z"; the release workflow honours it for
-#   that tag only.
+# (SUITE-STANDARDS.md §6). One "NAME VERSION  # reason" per line, and the reason says its kind
+# (anything else fails the check):
+# - a security fix names its advisory and its own crate, "RUSTSEC-YYYY-NNNN for NAME" (or a
+#   GHSA id while RustSec has none); a release may ship it;
+# - a version that cannot be pinned back starts "ages-out YYYY-MM-DD", the day it turns 14
+#   days old; main stays green, but no release or rehearsal builds it before then;
+# - the owner's override starts "owner-approved override", then who approved it and when, and
+#   names its one release, "release vX.Y.Z"; only that tag may ship it.
 # Remove a line once the version is 14 days old.
-pin-project-lite 0.2.19   # every version before 0.2.19 is yanked (soundness fixes in the macro parsing, no RUSTSEC); tokio needs at least 0.2.11, so it cannot be pinned back; published 2026-12-02, 14 days old on 2026-12-16, remove this line then
+pin-project-lite 0.2.19   # ages-out 2026-12-16: every version before 0.2.19 is yanked (soundness fixes in the macro parsing, no RUSTSEC); tokio needs at least 0.2.11, so it cannot be pinned back

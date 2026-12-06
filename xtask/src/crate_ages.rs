@@ -2,7 +2,7 @@
 //! the suite's shared one, copied verbatim from method-libs; these tests pin the rules this
 //! repository's release depends on: `--release` honours the RUSTSEC lines and an
 //! owner-approved override only when it names the release being tagged (`--tag`), and
-//! release.yml passes that tag. They drive the script's own `check()` with a registry that
+//! release.yml, rehearsals included, passes that tag. They drive the script's own `check()` with a registry that
 //! calls every listed version young, so nothing touches the network. Skipped, saying so,
 //! where no Python 3.11 or later is on PATH.
 //!
@@ -35,7 +35,8 @@ import sys, datetime as dt, importlib.util
 spec = importlib.util.spec_from_file_location("check_crate_ages", sys.argv[1])
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
-exceptions = m.read_exceptions(sys.argv[2])
+exceptions, errors = m.read_exceptions(sys.argv[2])
+assert not errors, errors
 release = sys.argv[3] == "release"
 tag = None if sys.argv[4] == "-" else sys.argv[4]
 now = dt.datetime(2026, 11, 1, tzinfo=dt.timezone.utc)
@@ -68,8 +69,7 @@ fn honoured(py: &str, exceptions: &Path, release: bool, tag: Option<&str>) -> Ve
     String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).collect()
 }
 
-const BASE: &str =
-    "# header\n\nrustls 0.23.46   # security fix for RUSTSEC-2026-0346\nparley 0.7.0     # cannot be pinned back; 14 days old on 2026-10-23\n";
+const BASE: &str = "# header\n\nrustls 0.23.46   # RUSTSEC-2026-0346 for rustls\nparley 0.7.0     # ages-out 2026-10-23: cannot be pinned back\n";
 
 #[test]
 fn an_owner_approved_override_holds_for_its_named_release_only() {
@@ -78,7 +78,7 @@ fn an_owner_approved_override_holds_for_its_named_release_only() {
         return;
     };
     let f = scratch("override.txt", &format!("{BASE}foo 1.2.3   # owner-approved override, the owner, 2026-10-27, release v0.2.2: \"Yes\"\n"));
-    // Main and a rehearsal honour every line.
+    // Main honours every line.
     assert_eq!(honoured(py, &f, false, None), ["foo 1.2.3", "parley 0.7.0", "rustls 0.23.46"]);
     // A release honours the override only when it is the release named; never the age-out.
     assert_eq!(honoured(py, &f, true, Some("v0.2.2")), ["foo 1.2.3", "rustls 0.23.46"]);
@@ -99,21 +99,6 @@ fn an_override_for_a_prerelease_is_not_the_release() {
 }
 
 #[test]
-fn an_override_that_names_no_release_never_ships() {
-    let Some(py) = python() else {
-        eprintln!("skipped: no Python 3.11 or later on PATH");
-        return;
-    };
-    // No release at all, or a four-part version that only starts like v0.2.2: an age-out
-    // line, which main honours and no release does.
-    for (file, named) in [("no-release.txt", ""), ("four-part.txt", ", release v0.2.2.1")] {
-        let f = scratch(file, &format!("{BASE}foo 1.2.3   # owner-approved override, the owner, 2026-10-27{named}\n"));
-        assert_eq!(honoured(py, &f, false, None), ["foo 1.2.3", "parley 0.7.0", "rustls 0.23.46"], "{file}");
-        assert_eq!(honoured(py, &f, true, Some("v0.2.2")), ["rustls 0.23.46"], "{file}");
-    }
-}
-
-#[test]
 fn the_committed_exceptions_parse() {
     let Some(py) = python() else {
         eprintln!("skipped: no Python 3.11 or later on PATH");
@@ -125,17 +110,39 @@ fn the_committed_exceptions_parse() {
 }
 
 #[test]
-fn the_git_allowlist_names_only_method_libs() {
+fn the_git_allowlist_names_only_the_locked_method_libs_commit() {
     let list = std::fs::read_to_string(root().join("scripts/crate-age-git-allow.txt")).unwrap();
-    let urls: Vec<&str> = list.lines().filter_map(|l| l.split('#').next()).map(str::trim).filter(|l| !l.is_empty()).collect();
-    assert_eq!(urls, ["https://github.com/method-production-suite/method-libs"]);
+    let lines: Vec<&str> = list.lines().filter_map(|l| l.split('#').next()).map(str::trim).filter(|l| !l.is_empty()).collect();
+    let [line] = lines[..] else { panic!("one commit expected: {lines:?}") };
+    let (url, commit) = line.split_once(' ').expect("URL COMMIT");
+    assert_eq!(url, "https://github.com/method-production-suite/method-libs");
+    let lock = std::fs::read_to_string(root().join("Cargo.lock")).unwrap();
+    assert!(lock.contains(&format!("git+{url}?rev={commit}#{commit}")), "Cargo.lock does not pin {commit}");
+}
+
+/// The lines of a workflow that run the script.
+fn runs(workflow: &str) -> Vec<String> {
+    let text = std::fs::read_to_string(root().join(".github/workflows").join(workflow)).unwrap();
+    text.lines()
+        .map(str::trim)
+        .filter(|l| l.contains("python") && l.contains("check-crate-ages.py") && !l.starts_with('#'))
+        .map(str::to_string)
+        .collect()
 }
 
 #[test]
-fn the_release_workflow_names_its_tag_to_the_crate_age_check() {
+fn every_release_and_rehearsal_runs_the_strict_check_with_its_tag() {
+    assert_eq!(runs("release.yml"), ["run: python3 -I scripts/check-crate-ages.py --release --tag \"$TAG\""]);
     let wf = std::fs::read_to_string(root().join(".github/workflows/release.yml")).unwrap();
-    assert!(
-        wf.contains("TAG: ${{ steps.tag.outputs.tag }}") && wf.contains("check-crate-ages.py --release --tag \"$TAG\""),
-        "release.yml's --release run must pass the checked tag, or no override can hold"
-    );
+    assert!(wf.contains("TAG: ${{ steps.tag.outputs.tag }}"), "or no override can hold");
+}
+
+#[test]
+fn ci_checks_the_copy_against_method_libs_and_runs_it_isolated() {
+    let ci = runs("ci.yml");
+    assert_eq!(ci.len(), 2, "{ci:?}");
+    assert!(ci.iter().all(|l| l.starts_with("python3 -I scripts/")), "{ci:?}");
+    let wf = std::fs::read_to_string(root().join(".github/workflows/ci.yml")).unwrap();
+    let compared = wf.find("| cmp - scripts/check-crate-ages.py").expect("the copy is compared");
+    assert!(compared < wf.find("python3 -I scripts/check-crate-ages.py").unwrap(), "compared before it runs");
 }

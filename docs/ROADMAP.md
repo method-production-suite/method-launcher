@@ -204,9 +204,8 @@ its part as of 2026-11-06 (spec §9.1), apart from the signature below.
   `Method-Launcher-linux-x86_64.AppImage`, ...); `SHA256SUMS`; a draft release
   (SUITE-STANDARDS.md §3, RELEASE-CHECKLIST.md). A crate-age job checks the whole lock, and
   every build and signing job needs it: no age-out exceptions, but a young crate that fixes
-  an advisory passes when marked with its RUSTSEC id (SUITE-STANDARDS.md §6; the
-  method-storyteller release workflow is the model, or the shared method-libs script once it
-  lands).
+  an advisory passes when marked with its RUSTSEC id and its name (SUITE-STANDARDS.md §6; the
+  script is method-libs' shared one).
 - **[have] S** Pictures: the four shots, light and dark at 1280 by 800, from an invented
   state, drawn offscreen (crates/app/src/screens.rs, SUITE-STANDARDS.md §7), into
   `assets/screens/` and `site/img/`.
