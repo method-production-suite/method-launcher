@@ -73,19 +73,32 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: The crate-age script is method-libs' own
+        # One script for the suite (SUITE-STANDARDS.md §6), kept in method-libs: this copy must
+        # match it at a commit on method-libs' main. The compare call is there because GitHub
+        # also serves a fork's commits under the repository's name.
+        env:
+          METHOD_LIBS: 538a0a727b150f7fa65d37807fec3e6516c59581
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          libs=method-production-suite/method-libs
+          status="$(gh api "repos/$libs/compare/$METHOD_LIBS...main" --jq .status)"
+          case "$status" in ahead | identical) ;; *) echo "::error::$METHOD_LIBS is not on method-libs' main"; exit 1 ;; esac
+          curl -fsSL --retry 5 "https://raw.githubusercontent.com/$libs/$METHOD_LIBS/scripts/check-crate-ages.py" | cmp - scripts/check-crate-ages.py
       - name: Check crate ages
+        # -I: a file beside the script must not stand in for one of Python's own modules.
         env:
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
           # A pull request checks only what it adds or bumps against main. Every push to main
           # and the weekly run check the whole lock (SUITE-STANDARDS.md §6).
-          # Git sources pass only when listed in scripts/crate-age-git-allow.txt (method-libs,
-          # pinned to one reviewed revision in Cargo.toml).
+          # Git sources pass only at the commits listed in scripts/crate-age-git-allow.txt.
           if [ "$EVENT" = pull_request ]; then
-            python3 scripts/check-crate-ages.py --only-changed origin/main
+            python3 -I scripts/check-crate-ages.py --only-changed origin/main
           else
-            python3 scripts/check-crate-ages.py
+            python3 -I scripts/check-crate-ages.py
           fi
   deny:
     # deny.toml: known advisories, licences compatible with MIT OR Apache-2.0, known sources.
@@ -99,7 +112,7 @@ jobs:
           persist-credentials: false
       # deny.toml's `# ignore-expires:` date; fails once it has passed while the ignores it
       # covers are still listed.
-      - run: python3 scripts/check-ignore-expiry.py
+      - run: python3 -I scripts/check-ignore-expiry.py
       - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
         with:
           command: check

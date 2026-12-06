@@ -141,24 +141,15 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [ -n "$REHEARSE" ]; then echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"; else echo "ref=refs/tags/$tag" >> "$GITHUB_OUTPUT"; fi
       - name: Every locked crate is at least 14 days old, apart from security fixes
-        # SUITE-STANDARDS.md §6: the whole lock, before anything is built or signed. main may
-        # list a young crate in scripts/crate-age-exceptions.txt while it ages out, but no
-        # release ships one; a listed security fix (RUSTSEC) may, and so may the owner's
-        # override for this release's tag only. A rehearsal ships nothing, so it honours the
-        # age-out entries, as main does.
+        # SUITE-STANDARDS.md §6: the whole lock of the commit this run builds, before anything
+        # is built or a signing key is in reach. main may list a young crate in
+        # scripts/crate-age-exceptions.txt while it ages out, but no release builds one, and no
+        # rehearsal, which has the keys too; a listed security fix may, and so may the owner's
+        # override for this release's tag only. -I: a file beside the script must not stand in
+        # for one of Python's own modules.
         env:
-          REHEARSE: ${{ inputs.rehearse_version }}
           TAG: ${{ steps.tag.outputs.tag }}
-        run: |
-          set -euo pipefail
-          # Git sources pass only when listed in scripts/crate-age-git-allow.txt (method-libs,
-          # pinned to one reviewed revision in Cargo.toml).
-          if [ -n "$REHEARSE" ]; then
-            echo "::notice::Rehearsal: the crate-age check honours the age-out entries, as main does. A real release does not."
-            python3 scripts/check-crate-ages.py
-          else
-            python3 scripts/check-crate-ages.py --release --tag "$TAG"
-          fi
+        run: python3 -I scripts/check-crate-ages.py --release --tag "$TAG"
 
   build:
     name: build (${{ matrix.name }})

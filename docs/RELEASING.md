@@ -67,8 +67,8 @@ don't see it.
 
    It runs the crate-age gate, every build, signature, notarisation and staple, and every
    bundle check, and skips the draft. It runs only from `main`, since it uses the real
-   signing keys, and it honours the crate-age list's age-out entries, as `main` does (a real
-   release does not). Delete its artifacts once it is green (`RUN` is its run id):
+   signing keys, and, like a release, it fails while a crate on the crate-age list is still
+   ageing out. Delete its artifacts once it is green (`RUN` is its run id):
 
    ```bash
    for id in $(gh api repos/method-production-suite/method-launcher/actions/runs/RUN/artifacts --jq '.artifacts[].id'); do gh api -X DELETE repos/method-production-suite/method-launcher/actions/artifacts/$id; done
