@@ -106,6 +106,30 @@ fn linux_copy(exe: &Path, appimage: Option<&Path>, appdir: Option<&Path>, packag
     (packaged && exe == Path::new(DEB_BINARY)).then_some(Copy::Deb)
 }
 
+/// Windows: which of the launcher's two possible installs, for one person or for everyone, is
+/// the one in `folder`, from what the system says of each. Both can be there at once. The
+/// folder's name isn't readable when it has letters the system's tool can't print; then the
+/// only install there is must be it.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn windows_install(folder: &str, person: Option<&str>, everyone: Option<&str>) -> Option<bool> {
+    let plain = |path: &str| path.trim().trim_matches('"').trim_end_matches(['\\', '/']).to_lowercase();
+    let here = |location: Option<&str>| location.is_some_and(|l| !plain(l).is_empty() && plain(l) == plain(folder));
+    match (here(person), here(everyone)) {
+        (true, false) => return Some(false),
+        (false, true) => return Some(true),
+        (true, true) => return None,
+        (false, false) => {}
+    }
+    if folder.is_ascii() {
+        return None;
+    }
+    match (person, everyone) {
+        (Some(_), None) => Some(false),
+        (None, Some(_)) => Some(true),
+        _ => None,
+    }
+}
+
 /// Where the package puts the launcher.
 const DEB_BINARY: &str = "/usr/bin/method-launcher-app";
 
@@ -203,6 +227,8 @@ pub fn install(source: &Source, copy: &Copy, offer: &Offer) -> Result<(), Instal
 }
 
 const UNCHANGED: &str = "The update didn't install. Method Launcher is unchanged.";
+/// Stopped where the system may have replaced some of it.
+const UNFINISHED: &str = "The update didn't finish. If Method Launcher won't open next time, install it again from methodproduction.com.";
 
 /// Starts the new launcher, free of what the old AppImage put in the environment.
 #[cfg(unix)]
@@ -311,11 +337,7 @@ fn install_deb(file: &Path, offer: &Offer) -> Result<(), InstallError> {
         return Err(fail(deb_refused(code), format!("the administrator step ended with {code:?}: {stderr}")));
     }
     let installed = crate::output("dpkg-query", &["-W", "-f", "${Status}\t${Version}", PACKAGE]).and_then(|out| crate::parse::dpkg_version(&out));
-    if installed.as_deref() == Some(offer.version.as_str()) {
-        Ok(())
-    } else {
-        Err(fail("The update didn't install.", format!("dpkg says {installed:?}")))
-    }
+    if installed.as_deref() == Some(offer.version.as_str()) { Ok(()) } else { Err(fail(UNFINISHED, format!("dpkg says {installed:?}"))) }
 }
 
 /// What the administrator step's exit code says (src/deb.rs, `INSTALL`).
@@ -323,7 +345,9 @@ fn install_deb(file: &Path, offer: &Offer) -> Result<(), InstallError> {
 fn deb_refused(code: Option<i32>) -> &'static str {
     match code {
         Some(126 | 127) => "Not updated: the password wasn't given. Method Launcher is unchanged.",
-        _ => UNCHANGED,
+        Some(3..=5) => UNCHANGED,
+        // apt itself, which may have begun.
+        _ => UNFINISHED,
     }
 }
 
@@ -350,27 +374,21 @@ pub fn after(how: &str, version: &str) -> Option<(String, bool)> {
         "changed" => unchanged("The update was changed after it was checked, so it wasn't installed."),
         "cancelled" => unchanged("The update was cancelled."),
         "failed" => unchanged("The update didn't install."),
+        "unfinished" => Some((UNFINISHED.to_string(), true)),
         _ => None,
     }
 }
 
-/// Leftovers: updates downloaded by launchers long gone, and the Windows helper's folder,
-/// which can't be deleted until the helper, which opened this launcher, has ended.
+/// Leftovers at each start: updates downloaded by launchers long gone, and Windows helpers'
+/// folders. Only what is more than an hour old, so an update under way is never touched; a
+/// helper deletes its own setup as it ends.
 pub fn clean_up() {
     let Some(dir) = folder() else { return };
-    for attempt in 0..3 {
-        let mut left = false;
-        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let path = entry.path();
-            if name.starts_with("helper-") || (name.starts_with("ready-") && crate::stale(&path)) {
-                left |= std::fs::remove_dir_all(&path).is_err();
-            }
+    for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if (name.starts_with("helper-") || name.starts_with("ready-")) && crate::stale(&entry.path()) {
+            let _ = std::fs::remove_dir_all(entry.path());
         }
-        if !left || attempt == 2 {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_secs(5));
     }
 }
 
@@ -396,11 +414,11 @@ mod windows {
         crate::env_path("SystemRoot").unwrap_or_else(|| PathBuf::from(r"C:\Windows")).join("System32").join(tool)
     }
 
-    /// The version installed for the person, or for everyone.
-    fn installed(all_users: bool) -> Option<String> {
+    /// What is installed for the person, or for everyone.
+    fn entry(all_users: bool) -> Option<crate::parse::RegEntry> {
         let key = format!("{}\\{ENTRY}", if all_users { "HKLM" } else { "HKCU" });
         let listing = crate::output(&system32("reg.exe").to_string_lossy(), &["query", &key])?;
-        crate::parse::reg_uninstall(&listing, "Method Launcher").map(|e| e.version)
+        crate::parse::reg_uninstall(&listing, "Method Launcher")
     }
 
     /// A copy the setup installed has its uninstaller beside it.
@@ -408,7 +426,10 @@ mod windows {
         if !exe.with_file_name("unins000.exe").is_file() {
             return None;
         }
-        if installed(false).is_some() { Some(Copy::Setup { all_users: false }) } else { installed(true).map(|_| Copy::Setup { all_users: true }) }
+        let (person, everyone) = (entry(false), entry(true));
+        let location = |e: &Option<crate::parse::RegEntry>| e.as_ref().map(|e| e.install_location.clone());
+        super::windows_install(&exe.parent()?.to_string_lossy(), location(&person).as_deref(), location(&everyone).as_deref())
+            .map(|all_users| Copy::Setup { all_users })
     }
 
     /// Starts the helper in a folder of its own. The launcher closes next.
@@ -480,15 +501,17 @@ mod windows {
         let status = Command::new(&setup)
             .args(["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCLOSEAPPLICATIONS"])
             .arg(if all_users { "/ALLUSERS" } else { "/CURRENTUSER" })
-            .arg(format!("/LOG={}", dir.join("setup.log").display()))
             .stdin(Stdio::null())
             .status();
         drop(held);
         match status.ok().and_then(|s| s.code()) {
-            Some(0) if installed(all_users).as_deref() == Some(version) => "done",
-            // Inno Setup: cancelled before it began, or during.
-            Some(2 | 5) => "cancelled",
-            _ => "failed",
+            Some(0) if entry(all_users).is_some_and(|e| e.version == version) => "done",
+            // Inno Setup's codes for ending before it changed anything: cancelled, or it
+            // couldn't begin.
+            Some(2) => "cancelled",
+            Some(1 | 3 | 7 | 8) => "failed",
+            // Cancelled or stopped part-way: it doesn't put back what it replaced.
+            _ => "unfinished",
         }
     }
 
@@ -574,6 +597,26 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    #[test]
+    fn a_windows_copy_is_the_install_in_its_own_folder() {
+        let (mine, shared) = (r"C:\Users\you\AppData\Local\Programs\Method Launcher", r"C:\Program Files\Method Launcher");
+        let (mine_said, shared_said) = (format!("{mine}\\"), format!("{shared}\\"));
+        let which = |folder: &str, person, everyone| windows_install(folder, person, everyone);
+        // Both installed: the one running is the one updated.
+        assert_eq!(which(mine, Some(&mine_said), Some(&shared_said)), Some(false));
+        assert_eq!(which(shared, Some(&mine_said), Some(&shared_said)), Some(true));
+        assert_eq!(which(&shared.to_uppercase(), None, Some(&shared_said)), Some(true));
+        // A copy that is neither.
+        assert_eq!(which(r"D:\copied", Some(&mine_said), Some(&shared_said)), None);
+        assert_eq!(which(mine, None, Some(&shared_said)), None);
+        assert_eq!(which(mine, None, None), None);
+        // A name the system's tool can't print.
+        let named = "C:\\Users\\Zoë\\AppData\\Local\\Programs\\Method Launcher";
+        let garbled = "C:\\Users\\Zo\u{fffd}\\AppData\\Local\\Programs\\Method Launcher\\";
+        assert_eq!(which(named, Some(garbled), None), Some(false));
+        assert_eq!(which(named, Some(garbled), Some(&shared_said)), None, "can't tell");
+    }
+
     #[cfg(unix)]
     #[test]
     fn an_appimage_is_replaced_only_by_one_that_is_checked_and_runs() {
@@ -623,6 +666,8 @@ mod tests {
             assert!(after(how, "0.2.4").is_some_and(|(text, wrong)| wrong && text.ends_with("Method Launcher is unchanged.")));
         }
         assert_eq!(after("<b>", "0.2.4"), None, "nothing else is ever shown");
+        assert!(after("unfinished", "0.2.4").is_some_and(|(text, wrong)| wrong && !text.contains("unchanged")));
         assert!(deb_refused(Some(126)).starts_with("Not updated"));
+        assert_eq!((deb_refused(Some(3)), deb_refused(Some(100)), deb_refused(None)), (UNCHANGED, UNFINISHED, UNFINISHED));
     }
 }

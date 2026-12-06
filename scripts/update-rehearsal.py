@@ -294,8 +294,8 @@ def another_open(rehearsal, kind):
 
 
 def setup_fails(rehearsal, kind):
-    # A signed, listed program that isn't a setup: it ends with an error.
-    broken = pathlib.Path(os.environ["SystemRoot"], "System32", "where.exe").read_bytes()
+    # A signed, listed program that isn't a setup: it doesn't know the words and ends with 1.
+    broken = pathlib.Path(os.environ["SystemRoot"], "System32", "whoami.exe").read_bytes()
     rehearsal.release(kind.file, body=broken)
     rehearsal.update(kind.program)
     kind.ends(rehearsal, "the setup fails", "failed")

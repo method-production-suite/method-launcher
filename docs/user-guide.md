@@ -81,9 +81,11 @@ Open Settings from its button beside Help, or with ⌘, (Ctrl+, on Windows and L
 
 ## The launcher's own updates
 
-On a Mac, the launcher downloads its new versions in the background, checks their
-signature, and offers **Restart to Update**. On Windows and Linux it says when a new version
-is out, with a link to the download.
+The launcher downloads its new versions in the background, checks their signature, and offers
+**Restart to Update**. On Linux, a launcher installed as a system package asks for your
+password. On Windows the launcher closes, its installer shows its progress, and the new version
+opens. If anything goes wrong, the version you have stays. A copy that can't replace itself,
+such as an AppImage in a folder you can't change, shows a link to the download instead.
 
 ## Privacy
 

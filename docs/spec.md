@@ -365,9 +365,25 @@ functionality that the individual apps have".
 - **Help** holds Check for Updates…, the "Check for Updates Automatically" switch (on by
   default; it covers both the launcher's own updates and the apps' checks), What's New,
   Report a Bug and methodproduction.com.
-- **On Windows and Linux** the updater doesn't run yet: the launcher reads where its own
-  `releases/latest` redirects and, when that tag is newer, says "Method Launcher X is
-  available" with **Download it**. They move to the updater when it covers them.
+- **On Windows and Linux** the launcher does the same itself (`launcher-sys`'s `own_update`),
+  on the same schedule, switch and **Restart to Update**. The latest release's tag must be
+  newer than the launcher running and not a pre-release; its `SHA256SUMS` must be signed with
+  the launcher's key and be for that version; the download must match it. A version older
+  than one already accepted is refused. Nothing is replaced until Restart to Update, which
+  waits while an app is being installed:
+  - An AppImage is copied beside the running one, checked again, started once with
+    `--version`, and renamed over it.
+  - The `.deb` goes through the administrator step of §4.4, then `dpkg-query` is asked.
+  - On Windows a running program can't be replaced, so the launcher copies itself to a new
+    folder in the person's own AppData, starts that copy and closes. The copy waits for every
+    launcher to close, checks the setup again while holding it so it can't change, runs it
+    (`/SILENT`: its progress shows, it asks nothing), and opens the launcher again: the new
+    one, or the old one, saying what happened. Windows asks for an administrator when the
+    launcher was installed for everyone. The folder is deleted at a later start.
+  - A copy that wasn't installed one of these ways says "Method Launcher X is available" with
+    **Download it**.
+- `.github/workflows/update-rehearsal.yml` runs those updates for real before every release,
+  with a throwaway key, and everything that must be refused.
 
 ## 6. Open and recent files
 

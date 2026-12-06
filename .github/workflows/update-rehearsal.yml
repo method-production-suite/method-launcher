@@ -1,12 +1,10 @@
 name: update-rehearsal
 # The launcher's own update on Windows and Linux, for real (scripts/update-rehearsal.py): two
 # versions built with a throwaway key, the older one installed, updated to the newer one, and
-# everything that must be refused tried. By hand, weekly, or by pushing a rehearse/ branch. No
-# secrets: the real key is never here, and no release build accepts this one.
+# everything that must be refused tried. By hand (before every release), or by pushing a
+# rehearse/ branch. No secrets: the real key is never here, and no release build accepts this one.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "11 9 * * 1"
   push:
     branches: ["rehearse/**"]
 concurrency:
@@ -81,6 +79,8 @@ jobs:
           for version in 90.0.0 90.1.0; do
             "$python" scripts/update-rehearsal.py --set-version "$version"
             cargo build --release --locked --package method-launcher --bin method-launcher-app --features rehearsal
+            # What release.yml looks for, to be sure no rehearsal build is ever released.
+            grep -aq METHOD_LAUNCHER_REHEARSAL_STARTS target/release/method-launcher-app*
             mkdir -p "$work/$version"
             if [ "$RUNNER_OS" = Windows ]; then
               "$xtask" package-windows --no-build
@@ -101,18 +101,3 @@ jobs:
           else
             xvfb-run -a python3 -u scripts/update-rehearsal.py "${args[@]}" --xtask target/debug/xtask
           fi
-  alert:
-    needs: update
-    if: failure() && github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      issues: write
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          n=$(gh issue list --state open --search 'in:title "Weekly build failed"' --json number --jq '.[0].number // empty')
-          if [ -n "$n" ]; then gh issue comment "$n" --body "Failed again: $RUN"; else gh issue create --title "Weekly build failed" --body "Run: $RUN"; fi

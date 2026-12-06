@@ -79,6 +79,10 @@ version).
    Station. With the app already open, expect it brought forward and the note "Method Budget is
    open. Choose Help > Open Sample."
 
+**On Windows and Linux, from 0.3.0:** the launcher updating itself, once 0.3.0 and a release
+after it are out. Not covered there: a person clicking Restart to Update on
+Windows, Windows' administrator prompt, and Linux's password box.
+
 **Done:**
 
 - The launcher updating itself on a Mac: 0.2.2 to 0.2.4 on the owner's Mac, 2026-12-06.
@@ -189,8 +193,8 @@ its part as of 2026-11-06 (spec §9.1), apart from the signature below.
   (scripts/make-icons.py), and "method launcher" in the family's strokes
   (scripts/make-brand.py, from the website's glyphs).
 - **[have] M** Its own updates (spec §5.2): `method-update` on Macs (Apple silicon and
-  Intel), with the Help menu's switch and Restart to Update; on Windows and Linux, a link to
-  the download. Every release since 0.1.2 carries the signed updater archive, `latest.json`
+  Intel), with the Help menu's switch and Restart to Update; on Windows and Linux the launcher
+  replaces itself, tested for real on GitHub's machines (from 0.3.0). Every release since 0.1.2 carries the signed updater archive, `latest.json`
   and `SHA256SUMS.minisig`. Seen working on a Mac, 0.2.2 to 0.2.4 (the hand tests
   above).
 
