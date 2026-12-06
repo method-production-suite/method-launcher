@@ -1823,6 +1823,7 @@ dependencies = [
 name = "method-launcher"
 version = "0.2.4"
 dependencies = [
+ "base64",
  "eframe",
  "egui",
  "egui_kittest",

@@ -7,6 +7,7 @@ pub mod deb;
 pub mod fetch;
 pub mod login;
 pub mod net;
+pub mod own_update;
 pub mod parse;
 
 #[cfg(target_os = "linux")]
@@ -223,6 +224,7 @@ impl System {
                 }
             }
         }
+        own_update::clean_up();
         #[cfg(target_os = "macos")]
         install_macos::clean_up(&[PathBuf::from("/Applications"), env_path("HOME").unwrap_or_default().join("Applications")]);
         #[cfg(target_os = "linux")]

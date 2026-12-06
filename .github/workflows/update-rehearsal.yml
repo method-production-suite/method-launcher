@@ -1,0 +1,118 @@
+name: update-rehearsal
+# The launcher's own update on Windows and Linux, for real (scripts/update-rehearsal.py): two
+# versions built with a throwaway key, the older one installed, updated to the newer one, and
+# everything that must be refused tried. By hand, weekly, or by pushing a rehearse/ branch. No
+# secrets: the real key is never here, and no release build accepts this one.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "11 9 * * 1"
+  push:
+    branches: ["rehearse/**"]
+concurrency:
+  group: update-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  update:
+    name: update (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64
+            os: windows-2025
+          - name: linux-x64
+            os: ubuntu-24.04
+            appimage_arch: x86_64
+            appimagetool_sha256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+            runtime_sha256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            appimage_arch: aarch64
+            appimagetool_sha256: f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
+            runtime_sha256: 00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      # The same appimagetool and runtime as release.yml.
+      APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-${{ matrix.appimage_arch }}.AppImage
+      APPIMAGETOOL_SHA256: ${{ matrix.appimagetool_sha256 }}
+      APPIMAGE_RUNTIME_URL: https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-${{ matrix.appimage_arch }}
+      APPIMAGE_RUNTIME_SHA256: ${{ matrix.runtime_sha256 }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libgl1-mesa-dev libwayland-dev dpkg-dev fuse3 polkitd pkexec xvfb
+          tools="$RUNNER_TEMP/appimage-tools"
+          mkdir -p "$tools"
+          curl --fail --location --silent --show-error --output "$tools/appimagetool" "$APPIMAGETOOL_URL"
+          curl --fail --location --silent --show-error --output "$tools/runtime" "$APPIMAGE_RUNTIME_URL"
+          printf '%s  %s\n' "$APPIMAGETOOL_SHA256" "$tools/appimagetool" "$APPIMAGE_RUNTIME_SHA256" "$tools/runtime" | sha256sum --check --strict
+          chmod +x "$tools/appimagetool"
+      - uses: Swatinem/rust-cache@bc2d2e71bd35c5549942babaa51a89c586b981d1 # v2.8.1
+        with:
+          save-if: false
+      - name: Build the older and the newer launcher
+        run: |
+          set -euo pipefail
+          work="$(cygpath -m "$RUNNER_TEMP" 2>/dev/null || echo "$RUNNER_TEMP")"
+          python=python3
+          if [ "$RUNNER_OS" = Windows ]; then python=python; fi
+          cargo build --locked --package xtask
+          xtask=target/debug/xtask
+          "$xtask" rehearsal-key --out-dir "$work/key"
+          "$xtask" rehearsal-key --out-dir "$work/other-key"
+          METHOD_LAUNCHER_UPDATE_PUBKEY="$(cat "$work/key/public-key.base64")"
+          export METHOD_LAUNCHER_UPDATE_PUBKEY
+          export METHOD_LAUNCHER_UPDATE_ENDPOINT=http://127.0.0.1:8123/method-production-suite/method-launcher/releases/latest/download/latest.json
+          export METHOD_LAUNCHER_UPDATE_INSECURE=1
+          for version in 90.0.0 90.1.0; do
+            "$python" scripts/update-rehearsal.py --set-version "$version"
+            cargo build --release --locked --package method-launcher --bin method-launcher-app --features rehearsal
+            mkdir -p "$work/$version"
+            if [ "$RUNNER_OS" = Windows ]; then
+              "$xtask" package-windows --no-build
+              cp target/bundle/windows/*.exe "$work/$version/"
+            else
+              "$xtask" package-linux --no-build --appimagetool "$work/appimage-tools/appimagetool" --runtime "$work/appimage-tools/runtime"
+              cp target/bundle/linux/*.deb target/bundle/linux/*.AppImage "$work/$version/"
+            fi
+            ls -l "$work/$version"
+          done
+      - name: Update it, and try what must be refused
+        run: |
+          set -euo pipefail
+          work="$(cygpath -m "$RUNNER_TEMP" 2>/dev/null || echo "$RUNNER_TEMP")"
+          args=(--old "$work/90.0.0" --new "$work/90.1.0" --key "$work/key" --other-key "$work/other-key")
+          if [ "$RUNNER_OS" = Windows ]; then
+            python -u scripts/update-rehearsal.py "${args[@]}" --xtask target/debug/xtask.exe
+          else
+            xvfb-run -a python3 -u scripts/update-rehearsal.py "${args[@]}" --xtask target/debug/xtask
+          fi
+  alert:
+    needs: update
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          n=$(gh issue list --state open --search 'in:title "Weekly build failed"' --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then gh issue comment "$n" --body "Failed again: $RUN"; else gh issue create --title "Weekly build failed" --body "Run: $RUN"; fi

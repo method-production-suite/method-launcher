@@ -38,7 +38,9 @@ fn main() -> ExitCode {
         "update-manifest" => updater::manifest_command(root(), rest),
         "sign-file" => updater::sign_file_command(root(), rest),
         "new-update-key" => updater::new_key_command(root(), rest),
-        _ => Err("usage: cargo xtask <ci|layers|version|bundle-macos|dmg-macos|package-linux|package-windows|updater-archive|update-manifest|sign-file|new-update-key>".to_string()),
+        "rehearsal-key" => updater::rehearsal_key_command(root(), rest),
+        "rehearsal-sign" => updater::rehearsal_sign_command(rest),
+        _ => Err("usage: cargo xtask <ci|layers|version|bundle-macos|dmg-macos|package-linux|package-windows|updater-archive|update-manifest|sign-file|new-update-key|rehearsal-key|rehearsal-sign>".to_string()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

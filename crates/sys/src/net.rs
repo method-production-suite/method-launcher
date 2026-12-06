@@ -55,6 +55,25 @@ impl std::fmt::Display for NetError {
     }
 }
 
+/// Where a request, and any redirect it meets, may go.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// The launcher's allow-list, over https ([`is_allowed`]).
+    Web,
+    /// An update rehearsal's own server on this computer (`http://127.0.0.1:<port>`), and
+    /// nothing else. Only a build with the app's `rehearsal` feature makes one.
+    Rehearsal(String),
+}
+
+impl Reach {
+    fn allows(&self, url: &str) -> bool {
+        match self {
+            Reach::Web => is_allowed(url),
+            Reach::Rehearsal(origin) => url.strip_prefix(origin.as_str()).is_some_and(|rest| rest.starts_with('/')),
+        }
+    }
+}
+
 fn curl() -> PathBuf {
     #[cfg(target_os = "macos")]
     return PathBuf::from("/usr/bin/curl");
@@ -67,10 +86,14 @@ fn curl() -> PathBuf {
 
 /// One request, no redirects followed: the status and the redirect target, with the body
 /// written to `dest` (nothing written for a redirect).
-fn once(url: &str, dest: &Path, max: u64, stop: &dyn Fn() -> bool) -> Result<(u16, String), NetError> {
+fn once(reach: &Reach, url: &str, dest: &Path, max: u64, stop: &dyn Fn() -> bool) -> Result<(u16, String), NetError> {
+    let proto = match reach {
+        Reach::Web => "=https",
+        Reach::Rehearsal(_) => "=http",
+    };
     let mut command = Command::new(curl());
     command
-        .args(["--silent", "--show-error", "--proto", "=https", "--proto-redir", "=https"])
+        .args(["--silent", "--show-error", "--proto", proto, "--proto-redir", proto])
         .args(["--connect-timeout", "20", "--speed-limit", "1", "--speed-time", "60"])
         .args(["--max-filesize", &max.to_string()])
         .args(["--user-agent", concat!("method-launcher/", env!("CARGO_PKG_VERSION"))])
@@ -135,10 +158,15 @@ pub fn is_disk_full(text: &str) -> bool {
 /// The redirect a URL answers with, without following it (`releases/latest` names its tag
 /// this way).
 pub fn redirect_of(url: &str, scratch: &Path) -> Result<String, NetError> {
-    if !is_allowed(url) {
+    redirect_within(&Reach::Web, url, scratch)
+}
+
+/// [`redirect_of`], where `reach` allows.
+pub fn redirect_within(reach: &Reach, url: &str, scratch: &Path) -> Result<String, NetError> {
+    if !reach.allows(url) {
         return Err(NetError::Redirected(url.into()));
     }
-    let (code, location) = once(url, scratch, SMALL, &|| false)?;
+    let (code, location) = once(reach, url, scratch, SMALL, &|| false)?;
     let _ = std::fs::remove_file(scratch);
     match code {
         300..=399 if !location.is_empty() => Ok(location),
@@ -154,12 +182,17 @@ pub fn download(url: &str, dest: &Path, max: u64) -> Result<(), NetError> {
 
 /// [`download`], stopped (and the partial file deleted) as soon as `stop` says so.
 pub fn download_until(url: &str, dest: &Path, max: u64, stop: &dyn Fn() -> bool) -> Result<(), NetError> {
+    download_within(&Reach::Web, url, dest, max, stop)
+}
+
+/// [`download_until`], where `reach` allows.
+pub fn download_within(reach: &Reach, url: &str, dest: &Path, max: u64, stop: &dyn Fn() -> bool) -> Result<(), NetError> {
     let mut url = url.to_string();
     for _ in 0..=MAX_REDIRECTS {
-        if !is_allowed(&url) {
+        if !reach.allows(&url) {
             return Err(NetError::Redirected(url));
         }
-        let (code, location) = once(&url, dest, max, stop)?;
+        let (code, location) = once(reach, &url, dest, max, stop)?;
         match code {
             200 => return Ok(()),
             300..=399 if !location.is_empty() => {
@@ -175,7 +208,13 @@ pub fn download_until(url: &str, dest: &Path, max: u64, stop: &dyn Fn() -> bool)
 
 /// A small text file (a manifest, checksums), read into memory through a scratch file.
 pub fn fetch_text(url: &str, scratch: &Path) -> Result<String, NetError> {
-    let result = download(url, scratch, SMALL).and_then(|()| std::fs::read_to_string(scratch).map_err(|e| NetError::Local(e.to_string())));
+    fetch_text_within(&Reach::Web, url, scratch)
+}
+
+/// [`fetch_text`], where `reach` allows.
+pub fn fetch_text_within(reach: &Reach, url: &str, scratch: &Path) -> Result<String, NetError> {
+    let result = download_within(reach, url, scratch, SMALL, &|| false)
+        .and_then(|()| std::fs::read_to_string(scratch).map_err(|e| NetError::Local(e.to_string())));
     let _ = std::fs::remove_file(scratch);
     result
 }
@@ -195,6 +234,17 @@ mod tests {
         assert!(matches!(curl_failure(Some(23), "Failure writing output: No space left on device"), Some(NetError::NoSpace(_))));
         assert!(matches!(curl_failure(Some(23), "Failure writing output"), Some(NetError::Local(_))));
         assert!(matches!(curl_failure(None, "killed"), Some(NetError::Unreachable(_))));
+    }
+
+    #[test]
+    fn a_rehearsal_reaches_its_own_server_and_nothing_else() {
+        let own = Reach::Rehearsal("http://127.0.0.1:8123".into());
+        assert!(own.allows("http://127.0.0.1:8123/x"));
+        for url in ["http://127.0.0.1:81234/x", "http://127.0.0.1:8123@evil.example/x", "http://127.0.0.1:8123", "https://github.com/x"] {
+            assert!(!own.allows(url), "{url}");
+        }
+        assert!(Reach::Web.allows("https://github.com/x"));
+        assert!(!Reach::Web.allows("http://127.0.0.1:8123/x"));
     }
 
     #[test]

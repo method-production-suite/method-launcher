@@ -17,6 +17,9 @@
 //! - `cargo xtask new-update-key --out-dir <folder outside the repository>` makes a new key
 //!   pair once: the secret key box (base64, the release secret's shape) and a random password,
 //!   each owner-only, and prints only the public half for `PUBKEY`.
+//! - `cargo xtask rehearsal-key --out-dir <folder outside the repository>` and `cargo xtask
+//!   rehearsal-sign --file F --key-dir <that folder>` make and use a throwaway key for
+//!   scripts/update-rehearsal.py. No release build accepts one.
 
 use std::fs::File;
 use std::io::{Cursor, Read};
@@ -266,6 +269,37 @@ pub fn new_key_command(root: &Path, rest: &[String]) -> Result<(), String> {
     println!("  public key (PUBKEY in crates/app/src/updates.rs): {public_b64}");
     println!("  secret key box and password: {} (owner-only; never commit or paste them)", absolute.display());
     Ok(())
+}
+
+/// `cargo xtask rehearsal-key --out-dir <folder>`: a throwaway key with no password.
+pub fn rehearsal_key_command(root: &Path, rest: &[String]) -> Result<(), String> {
+    let args = Args::parse(rest)?;
+    let dir = PathBuf::from(args.get("out-dir")?);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let dir = dir.canonicalize().map_err(|e| e.to_string())?;
+    if dir.starts_with(root.canonicalize().map_err(|e| e.to_string())?) {
+        return Err("the key must be written outside the repository".into());
+    }
+    let pair = minisign::KeyPair::generate_unencrypted_keypair().map_err(|e| e.to_string())?;
+    let secret = STANDARD.encode(pair.sk.to_box(None).map_err(|e| e.to_string())?.to_string());
+    let public = STANDARD.encode(pair.pk.to_box().map_err(|e| e.to_string())?.to_string());
+    write_private(&dir, &dir.join(REHEARSAL_SECRET), &secret)?;
+    write_private(&dir, &dir.join("public-key.base64"), &public)
+}
+
+const REHEARSAL_SECRET: &str = "rehearsal-key.base64";
+
+/// `cargo xtask rehearsal-sign --file F --key-dir <folder>`: `F.minisig` with that key.
+pub fn rehearsal_sign_command(rest: &[String]) -> Result<(), String> {
+    let args = Args::parse(rest)?;
+    let (file, dir) = (Path::new(args.get("file")?), Path::new(args.get("key-dir")?));
+    let key = std::fs::read_to_string(dir.join(REHEARSAL_SECRET)).map_err(|e| e.to_string())?;
+    let secret = minisign::SecretKeyBox::from_string(&decode_text(key.trim())?)
+        .and_then(|b| b.into_unencrypted_secret_key())
+        .map_err(|e| format!("the rehearsal key: {e}"))?;
+    let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let signature = minisign::sign(None, &secret, Cursor::new(&bytes), Some("file:SHA256SUMS"), None).map_err(|e| e.to_string())?;
+    std::fs::write(format!("{}.minisig", file.display()), signature.to_string()).map_err(|e| e.to_string())
 }
 
 fn write_private(dir: &Path, path: &Path, text: &str) -> Result<(), String> {

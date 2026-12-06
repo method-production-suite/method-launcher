@@ -27,6 +27,7 @@ eframe = { workspace = true }
 egui = { workspace = true }
 png = "0.18"
 serde_json = { workspace = true }
+base64 = { workspace = true }
 method-update = { workspace = true }
 
 [dev-dependencies]
