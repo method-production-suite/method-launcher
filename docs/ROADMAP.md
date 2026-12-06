@@ -96,6 +96,9 @@ Windows, Windows' administrator prompt, and Linux's password box.
 - None waiting. `clipboard-win` 5.4.3 turned 14 days old on 2026-11-06, so its line is out of
   `scripts/crate-age-exceptions.txt`, and the owner's override, which named release v0.2.2
   only, ended with it.
+- **0.3.0 waits for the owner's yes** on its rehearsed commit (the launcher updates itself on
+  Windows and Linux). No rehearsal before 08:29 Pacific on 2026-12-16, when the last young crate
+  is 14 days old.
 - 0.2.4 published 2026-11-21 (every app's signature required, safer installs and launcher
   updates through an administrator, the ⌘ fix). The owner's hand test of the update through
   an administrator passed on 2026-11-20.
