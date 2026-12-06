@@ -1,0 +1,27 @@
+name: try-windows-window
+# Throwaway: why the launcher's window closes on GitHub's Windows machines. Deleted with its branch.
+on:
+  push:
+    branches: ["try/windows-window"]
+permissions:
+  contents: read
+jobs:
+  window:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - shell: pwsh
+        run: |
+          $setup = "Method-Launcher-windows-x64-setup.exe"
+          $base = "https://github.com/method-production-suite/method-launcher/releases/download/v0.2.4"
+          Invoke-WebRequest "$base/$setup" -OutFile $setup
+          Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion | Format-List
+          Start-Process ".\$setup" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/CURRENTUSER" -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\Method Launcher\method-launcher-app.exe"
+          $p = Start-Process $exe -PassThru -RedirectStandardError err.txt -RedirectStandardOutput out.txt
+          Start-Sleep 15
+          $p.Refresh()
+          "exited: $($p.HasExited) code: $($p.ExitCode) window: '$($p.MainWindowTitle)'"
+          "--- stderr"; Get-Content err.txt
+          "--- stdout"; Get-Content out.txt
+          if (-not $p.HasExited) { $p.Kill() }
