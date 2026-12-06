@@ -59,7 +59,10 @@ don't see it.
 2. **The full local check** on a Mac: `cargo xtask ci`.
 3. **The weekly full build, by hand**, on `main`: Actions, **weekly**, Run workflow. Wait
    for green.
-4. **A rehearsal** of the release itself, on `main`:
+4. **The launcher's own updates on Windows and Linux**, on `main`: Actions,
+   **update-rehearsal**, Run workflow. It updates a real install from one version to the next,
+   with a throwaway key. Wait for green.
+5. **A rehearsal** of the release itself, on `main`:
 
    ```bash
    gh workflow run release.yml --ref main -f rehearse_version=0.1.0
