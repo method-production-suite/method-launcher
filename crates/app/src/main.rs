@@ -611,41 +611,24 @@ impl Launcher {
                         _ => None,
                     };
                     let mark = self.icons.get(*index).cloned().flatten().or_else(|| self.marks.get(*index).cloned().flatten());
-                    ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 36.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 12.0;
-                        if let Some(mark) = &mark {
-                            ui.add(egui::Image::new((mark.id(), egui::vec2(22.0, 22.0))).corner_radius(5.0));
-                        }
-                        let name = file.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                        let opened = ui
-                            .add(egui::Label::new(egui::RichText::new(&name).size(14.5)).sense(egui::Sense::click()).truncate())
-                            .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .on_hover_text(format!("Open in {}", app.name));
-                        if opened.clicked() {
-                            match &installed {
-                                Some(installed) => {
-                                    if let Err(e) = System.open_file(app, installed, &file.path) {
-                                        self.notice = Some((format!("{name} couldn't be opened. {e}"), true));
-                                    }
+                    let name = file.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let folder = file.path.parent().map(shorten_home).unwrap_or_default();
+                    match recent_row(ui, mark.as_ref(), &name, &folder, &day(file.opened), app.name, installed.is_none()) {
+                        Some(RecentClick::Open) => match &installed {
+                            Some(installed) => {
+                                if let Err(e) = System.open_file(app, installed, &file.path) {
+                                    self.notice = Some((format!("{name} couldn't be opened. {e}"), true));
                                 }
-                                None => self.notice = Some((format!("Install {} to open {name}.", app.name), true)),
                             }
-                        }
-                        let folder = file.path.parent().map(shorten_home).unwrap_or_default();
-                        ui.add(egui::Label::new(egui::RichText::new(folder).size(13.0).color(muted)).truncate());
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.spacing_mut().item_spacing.x = 18.0;
-                            if link(ui, SHOW_LOCATION)
-                                && let Err(e) = System.show_location(&file.path)
-                            {
+                            None => self.notice = Some((format!("Install {} to open {name}.", app.name), true)),
+                        },
+                        Some(RecentClick::Show) => {
+                            if let Err(e) = System.show_location(&file.path) {
                                 self.notice = Some((format!("{name} couldn't be shown. {e}"), true));
                             }
-                            ui.label(egui::RichText::new(day(file.opened)).size(13.0).color(muted));
-                            if installed.is_none() {
-                                ui.label(egui::RichText::new(format!("{} isn't installed", app.name)).size(13.0).color(muted));
-                            }
-                        });
-                    });
+                        }
+                        None => {}
+                    }
                 }
             });
     }
@@ -1023,6 +1006,56 @@ fn two_lines(ui: &mut egui::Ui, text: &str, size: f32, colour: egui::Color32) {
     ui.label(job);
 }
 
+/// What was clicked in a recent file's row.
+enum RecentClick {
+    Open,
+    Show,
+}
+
+/// One recent file's row: its name and folder on the left, the date and Show in Finder on the
+/// right. The right side is laid out first, so a long name or folder is cut short before it.
+fn recent_row(
+    ui: &mut egui::Ui,
+    mark: Option<&egui::TextureHandle>,
+    name: &str,
+    folder: &str,
+    date: &str,
+    app: &str,
+    missing: bool,
+) -> Option<RecentClick> {
+    let muted = ui.visuals().weak_text_color();
+    let mut clicked = None;
+    let row = egui::vec2(ui.available_width(), 36.0);
+    ui.allocate_ui_with_layout(row, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 18.0;
+        if link(ui, SHOW_LOCATION) {
+            clicked = Some(RecentClick::Show);
+        }
+        ui.label(egui::RichText::new(date).size(13.0).color(muted));
+        if missing {
+            ui.label(egui::RichText::new(format!("{app} isn't installed")).size(13.0).color(muted));
+        }
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 12.0;
+            if let Some(mark) = mark {
+                ui.add(egui::Image::new((mark.id(), egui::vec2(22.0, 22.0))).corner_radius(5.0));
+            }
+            let opened = ui
+                .add(egui::Label::new(egui::RichText::new(name).size(14.5)).sense(egui::Sense::click()).truncate())
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(format!("Open in {app}"));
+            if opened.clicked() {
+                clicked = Some(RecentClick::Open);
+            }
+            // No room left after a long name: no folder, rather than a lone "…".
+            if ui.available_width() >= 40.0 {
+                ui.add(egui::Label::new(egui::RichText::new(folder).size(13.0).color(muted)).truncate());
+            }
+        });
+    });
+    clicked
+}
+
 /// A quiet text link: muted, darker on hover, with the pointing hand.
 fn link(ui: &mut egui::Ui, text: &str) -> bool {
     let muted = ui.visuals().weak_text_color();
@@ -1175,5 +1208,43 @@ mod tests {
     fn colours_parse() {
         assert_eq!(colour("#0E7468"), egui::Color32::from_rgb(0x0E, 0x74, 0x68));
         assert_eq!(colour("nope"), egui::Color32::GRAY);
+    }
+}
+
+#[cfg(test)]
+mod recent_row_tests {
+    use super::*;
+    use egui_kittest::{Harness, kittest::Queryable};
+
+    /// In the narrowest window, nothing in a row runs into what's beside it or past the edge.
+    #[test]
+    fn long_names_and_folders_stop_before_the_date() {
+        let short = "Budget.mthd".to_string();
+        let long = "~/Films/Field Station/".repeat(12);
+        for (name, folder) in [(short.clone(), long.clone()), (format!("{}.mthd", "Field Station ".repeat(20)), long), (short, "~/Films".into())] {
+            for missing in [false, true] {
+                let (n, f) = (name.clone(), folder.clone());
+                let mut harness =
+                    Harness::builder().with_size(egui::vec2(660.0, 80.0)).with_context_setup(theme::use_system_font).build_ui(move |ui| {
+                        recent_row(ui, None, &n, &f, "Nov 30, 2026", "Method Storyteller", missing);
+                    });
+                harness.run();
+                let rect = |text: &str| harness.query_by_label(text).map(|node| node.rect());
+                let mut cells = vec![rect(&name), rect(&folder)];
+                if missing {
+                    cells.push(rect("Method Storyteller isn't installed"));
+                }
+                cells.extend([rect("Nov 30, 2026"), rect(SHOW_LOCATION)]);
+                assert!(cells.first().is_some_and(Option::is_some), "the name is shown");
+                // The folder gives way when there is no room for it.
+                let cells: Vec<egui::Rect> = cells.into_iter().flatten().collect();
+                for pair in cells.windows(2) {
+                    if let [left, right] = pair {
+                        assert!(left.right() <= right.left(), "{left:?} runs into {right:?} ({missing}, {folder})");
+                    }
+                }
+                assert!(cells.last().is_some_and(|last| last.right() <= 660.0));
+            }
+        }
     }
 }
