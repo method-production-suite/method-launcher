@@ -412,6 +412,17 @@ fn start(command: &mut Command) -> Result<(), String> {
     Ok(())
 }
 
+/// No console window flashes up on Windows for the tools the launcher runs.
+#[cfg(target_os = "windows")]
+fn quiet(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(target_os = "windows"))]
+fn quiet(_command: &mut Command) {}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -425,14 +436,3 @@ mod tests {
         }
     }
 }
-
-/// No console window flashes up on Windows for the tools the launcher runs.
-#[cfg(target_os = "windows")]
-fn quiet(command: &mut Command) {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    command.creation_flags(CREATE_NO_WINDOW);
-}
-
-#[cfg(not(target_os = "windows"))]
-fn quiet(_command: &mut Command) {}
