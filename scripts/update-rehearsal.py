@@ -147,8 +147,9 @@ class Rehearsal:
     @staticmethod
     def stop_all():
         if WINDOWS:
+            # With what each started: a message that its window can't open.
             for name in (EXE, "method-launcher-update.exe"):
-                subprocess.run(["taskkill", "/F", "/IM", name], capture_output=True)
+                subprocess.run(["taskkill", "/F", "/T", "/IM", name], capture_output=True)
         else:
             subprocess.run(["pkill", "-x", EXE[:15]], capture_output=True)
         time.sleep(1)
@@ -210,13 +211,14 @@ class Rehearsal:
         self.check(f"{kind.name}: {OLD} starts its update", code == 0 and f"installing {NEW}" in said, f"{code}, {said!r}")
         self.check(f"{kind.name}: {NEW} opens by itself", self.reopened(kind.opens))
         time.sleep(8)
-        # Windows machines here may have no graphics for the window, so this is only noted there.
-        open_now = self.running()
+        # GitHub's Windows machines have no OpenGL for the window: there the launcher says so in
+        # a message, and stays until it is closed.
         if WINDOWS:
-            self.tell()
-            print(f"     (its window is {'open' if open_now else 'not open'} 8 seconds later)")
+            titles = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-Process | Where-Object MainWindowTitle -eq 'Method Launcher').Name"],
+                                    capture_output=True, text=True).stdout.split()
+            self.check(f"{kind.name}: {NEW} shows its window, or why it can't ({', '.join(titles)})", self.running() and bool(titles), titles)
         else:
-            self.check(f"{kind.name}: {NEW} is still open 8 seconds later", open_now)
+            self.check(f"{kind.name}: {NEW} is still open 8 seconds later", self.running())
         self.check(f"{kind.name}: {NEW} is installed", kind.version() == NEW, kind.version())
         self.stop_all()
         code, said = self.update(kind.program)

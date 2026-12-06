@@ -58,6 +58,13 @@ pub fn show_location(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// A message box of the system's own, waited for. `text` is one of the launcher's fixed
+/// sentences, with nothing in it a quoted word can't hold.
+pub fn message(text: &'static str) {
+    let script = format!("Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.MessageBox]::Show('{text}', 'Method Launcher')");
+    let _ = run(Command::new(system32(r"WindowsPowerShell\v1.0\powershell.exe")).args(["-NoProfile", "-NonInteractive", "-Command", &script]));
+}
+
 pub fn open_url(url: &str) -> Result<(), String> {
     run(Command::new(system32("rundll32.exe")).arg("url.dll,FileProtocolHandler").arg(url))
 }

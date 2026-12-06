@@ -235,3 +235,7 @@ its part as of 2026-11-06 (spec §9.1), apart from the signature below.
   a run folder shared with craft-libs' own apps, it reads their launcher's install record, and
   its loopback TCP listener can be turned off at run time but not left out of the build. If two
   of our apps ever need to talk, a small crate in method-libs does it.
+- **[missing] M** Windows computers without OpenGL 2.0 (a virtual machine, or no graphics
+  driver): the launcher says why its window can't open. Drawing through Windows' own graphics
+  would open it. Method Storyteller and Method Reader use the same toolkit, so one fix for all
+  three, after the mid-December releases.
