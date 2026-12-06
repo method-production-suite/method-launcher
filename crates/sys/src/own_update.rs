@@ -504,8 +504,12 @@ mod windows {
             .stdin(Stdio::null())
             .status();
         drop(held);
-        match status.ok().and_then(|s| s.code()) {
-            Some(0) if entry(all_users).is_some_and(|e| e.version == version) => "done",
+        let code = status.ok().and_then(|s| s.code());
+        // For anyone asking what happened: deleted with the folder at a later start.
+        let now = entry(all_users).map(|e| e.version);
+        let _ = std::fs::write(dir.join("ended.txt"), format!("The setup ended with {code:?}; {now:?} is installed.\n"));
+        match code {
+            Some(0) if now.as_deref() == Some(version) => "done",
             // Inno Setup's codes for ending before it changed anything: cancelled, or it
             // couldn't begin.
             Some(2) => "cancelled",

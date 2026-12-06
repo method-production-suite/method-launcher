@@ -53,6 +53,8 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-dev libgl1-mesa-dev libwayland-dev dpkg-dev fuse3 polkitd pkexec xvfb
+          # What a desktop already has, for the AppImage's window.
+          sudo apt-get install -y libgl1 libegl1 libxkbcommon-x11-0 libx11-6 libxcursor1 libxi6 libxrandr2 libwayland-client0 libwayland-cursor0 libwayland-egl1
           tools="$RUNNER_TEMP/appimage-tools"
           mkdir -p "$tools"
           curl --fail --location --silent --show-error --output "$tools/appimagetool" "$APPIMAGETOOL_URL"

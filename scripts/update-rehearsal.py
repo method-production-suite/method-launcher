@@ -121,7 +121,22 @@ class Rehearsal:
                 return True
             time.sleep(0.5)
         print("  starts:", self.starts.read_text() if self.starts.exists() else "none")
+        self.tell()
         return False
+
+    @staticmethod
+    def tell():
+        """What a Windows machine says about the launcher, when something went wrong."""
+        if not WINDOWS:
+            return
+        for note in pathlib.Path(os.environ["LOCALAPPDATA"], "com.methodlauncher.desktop").rglob("ended.txt"):
+            print(f"  {note}: {note.read_text()}")
+        key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{A03F8A0C-C2A9-4F7D-8A3A-85521D927141}_is1"
+        for root in ("HKCU", "HKLM"):
+            print(subprocess.run(["reg", "query", rf"{root}\{key}"], capture_output=True, text=True).stdout)
+        for folder in (os.environ["ProgramFiles"], os.path.join(os.environ["LOCALAPPDATA"], "Programs")):
+            here = pathlib.Path(folder, "Method Launcher")
+            print(f"  {here}: {[p.name for p in here.iterdir()] if here.exists() else 'none'}")
 
     @staticmethod
     def says(program):
@@ -198,6 +213,7 @@ class Rehearsal:
         # Windows machines here may have no graphics for the window, so this is only noted there.
         open_now = self.running()
         if WINDOWS:
+            self.tell()
             print(f"     (its window is {'open' if open_now else 'not open'} 8 seconds later)")
         else:
             self.check(f"{kind.name}: {NEW} is still open 8 seconds later", open_now)
@@ -358,10 +374,12 @@ class Setup:
 
     def remove(self):
         subprocess.run([self.program.with_name("unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], timeout=300)
-        for _ in range(60):
-            if not self.program.exists():
-                return
+        # It goes on working after this returns, its own file last.
+        for _ in range(120):
+            if not self.program.parent.exists() or not list(self.program.parent.iterdir()):
+                break
             time.sleep(0.5)
+        time.sleep(5)
 
 
 def set_version(version):
