@@ -43,15 +43,6 @@ Decided by the owner, 2026-10-18:
 
 ### Tests that need the owner's hands
 
-**The launcher's own update through an administrator (before the next release).** The
-updater now checks the new copy's code signature before it replaces the launcher, and when
-the Applications folder needs an administrator, root checks its own copy first. Tests cover
-the logic; MReview asks for one real run before any release ships it. On a Mac where
-`/Applications` needs an administrator's password: install a signed launcher there, let it
-find a newer signed one, choose Restart to Update, enter the password, and expect the new
-version to open. MOrg arranges the time; nothing is rehearsed or tagged on this updater until
-it has run.
-
 **Install and update on a real Linux machine (eventually).** Built and tested automatically;
 no one has run it on Linux yet. Download the launcher from the latest release
 (`Method-Launcher-linux-x86_64.AppImage` or the `.deb`), then:
@@ -80,15 +71,21 @@ version).
 
 **Still to try on the Mac:**
 
-1. The launcher updating itself: with an older launcher installed, Help > Check for Updates
-   (0.2.2 is out). Expect "Update ready", Restart to Update, and 0.2.2 in About.
-2. Update over an app that is open (the quit question).
-3. An install that needs the administrator prompt.
-4. Settings > "Open the launcher when I log in": turn it on, log out and back in, and the
+1. Update over an app that is open (the quit question).
+2. An install that needs the administrator prompt.
+3. Settings > "Open the launcher when I log in": turn it on, log out and back in, and the
    launcher opens (the same on Linux with the tests above).
-5. Open Sample on a current app's card (from the next release): the app opens on Field
+4. Open Sample on a current app's card (from the next release): the app opens on Field
    Station. With the app already open, expect it brought forward and the note "Method Budget is
    open. Choose Help > Open Sample."
+
+**Done:**
+
+- The launcher updating itself on a Mac: 0.2.2 to 0.2.4 on the owner's Mac, 2026-12-06.
+  Restart to Update replaced the app and reopened it, and the new copy passes codesign and
+  Gatekeeper. No password was needed there, and 0.2.2's updater is the one that ran.
+- The launcher's own update through an administrator, on method-update fa7d430: passed
+  2026-11-20 (recorded in this repository's #77 and method-reader #166).
 
 ### Release go-aheads
 
@@ -194,7 +191,7 @@ its part as of 2026-11-06 (spec §9.1), apart from the signature below.
 - **[have] M** Its own updates (spec §5.2): `method-update` on Macs (Apple silicon and
   Intel), with the Help menu's switch and Restart to Update; on Windows and Linux, a link to
   the download. Every release since 0.1.2 carries the signed updater archive, `latest.json`
-  and `SHA256SUMS.minisig`. The first update a person sees is 0.2.0 to 0.2.1 (a Mac test
+  and `SHA256SUMS.minisig`. Seen working on a Mac, 0.2.2 to 0.2.4 (the hand tests
   above).
 
 ## M5: Release
