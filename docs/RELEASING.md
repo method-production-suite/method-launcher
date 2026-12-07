@@ -6,8 +6,9 @@ time.
 
 ## What a release is
 
-`.github/workflows/release.yml`, on a `vX.Y.Z` tag, builds and tests on every system before
-anything is signed, then makes a DRAFT release with:
+`.github/workflows/release.yml`, on a `vX.Y.Z` tag, builds on every system before anything is
+signed, and makes a DRAFT release. It runs no tests: the weekly build does, before the tag
+(below). The draft has:
 
 | File | What |
 |---|---|
@@ -25,8 +26,8 @@ The names never change, so the website links `releases/latest/download/<file>`. 
 checks the draft and publishes it.
 
 The launcher updates itself on Macs (Apple silicon and Intel) through the suite's updater,
-`method-update` (docs/spec.md §5.2), the way the apps do. On Windows and Linux it shows
-"Method Launcher X is available" with a link to the download, until the updater covers them.
+`method-update` (docs/spec.md §5.2), the way the apps do. From 0.3.0 it also updates itself on
+Windows and Linux, from the signed `SHA256SUMS`.
 
 ## The update key
 
@@ -57,8 +58,8 @@ don't see it.
    `docs/releases/<version>.md`, written from [release-notes-template.md](release-notes-template.md).
    The release workflow refuses to build without the notes.
 2. **The full local check** on a Mac: `cargo xtask ci`.
-3. **The weekly full build, by hand**, on `main`: Actions, **weekly**, Run workflow. Wait
-   for green.
+3. **The weekly full build, by hand**, on `main`: Actions, **weekly**, Run workflow. It must be
+   green on the exact commit that gets the tag. It can run alongside the rehearsal below.
 4. **The launcher's own updates on Windows and Linux**, on `main`: Actions,
    **update-rehearsal**, Run workflow. It updates a real install from one version to the next,
    with a throwaway key. Wait for green.
