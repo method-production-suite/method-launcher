@@ -581,6 +581,8 @@ mod tests {
         assert!(no("v0.2.4", "Method-Launcher-linux-riscv.AppImage", SUMS, SIGNATURE, KEY).contains("doesn't list"));
     }
 
+    // Linux paths, which Windows doesn't read as absolute.
+    #[cfg(unix)]
     #[test]
     fn a_copy_knows_how_it_was_installed() {
         let dir = std::env::temp_dir().join(format!("launcher-copy-{}", std::process::id()));
