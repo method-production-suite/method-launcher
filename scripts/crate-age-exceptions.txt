@@ -9,3 +9,4 @@
 #   names its one release, "release vX.Y.Z"; only that tag may ship it.
 # Remove a line once the version is 14 days old.
 pin-project-lite 0.2.19   # ages-out 2026-12-16: every version before 0.2.19 is yanked (soundness fixes in the macro parsing, no RUSTSEC); tokio needs at least 0.2.11, so it cannot be pinned back
+serde_json 1.0.157   # RUSTSEC-2026-0649 for serde_json, RUSTSEC-2026-0650 for serde_json: RawValue skips validation and the depth limit; 14 days old on 2026-12-21, remove this line then
