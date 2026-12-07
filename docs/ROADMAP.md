@@ -242,3 +242,6 @@ its part as of 2026-11-06 (spec §9.1), apart from the signature below.
   driver): the launcher says why its window can't open. Drawing through Windows' own graphics
   would open it. Method Storyteller and Method Reader use the same toolkit, so one fix for all
   three, after the mid-December releases.
+- **[missing] S** Copied text reaches the system clipboard: today it stays inside the launcher.
+  The window library's `clipboard` feature does it, and brings new Linux packages into the
+  lock, so after 0.3.0.

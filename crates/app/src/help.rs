@@ -80,11 +80,12 @@ pub enum Window {
     Licenses(usize),
 }
 
-/// Draws the open window; returns it, or `None` once it is closed (Close or Esc).
-pub fn show(ctx: &egui::Context, window: Window) -> Option<Window> {
+/// Draws the open window; returns it, or `None` once it is closed (Close or Esc). A link chosen
+/// in it goes to `open`: the window library's own links need a feature this app leaves out.
+pub fn show(ctx: &egui::Context, window: Window, open: &mut dyn FnMut(&str)) -> Option<Window> {
     let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
     let next = match window {
-        Window::About => about(ctx).then_some(Window::About),
+        Window::About => about(ctx, open).then_some(Window::About),
         Window::Shortcuts => shortcuts_window(ctx).then_some(Window::Shortcuts),
         Window::Licenses(tab) => licenses(ctx, tab).map(Window::Licenses),
     };
@@ -100,7 +101,7 @@ fn close_button(ui: &mut egui::Ui) -> bool {
     ui.button("Close").clicked()
 }
 
-fn about(ctx: &egui::Context) -> bool {
+fn about(ctx: &egui::Context, open_link: &mut dyn FnMut(&str)) -> bool {
     let mut open = true;
     centered(egui::Window::new("About Method Launcher").id(egui::Id::unique("launcher.about"))).show(ctx, |ui| {
         ui.set_width(380.0);
@@ -109,7 +110,9 @@ fn about(ctx: &egui::Context) -> bool {
         ui.add_space(8.0);
         ui.label("Installs, updates and opens the apps of the Method Production Suite.");
         ui.add_space(8.0);
-        ui.hyperlink_to("methodproduction.com", SUITE_WEBSITE);
+        if ui.link("methodproduction.com").clicked() {
+            open_link(SUITE_WEBSITE);
+        }
         ui.add_space(8.0);
         let muted = ui.visuals().weak_text_color();
         ui.label(egui::RichText::new(format!("Licensed under {LICENCE}.")).size(12.5).color(muted));
@@ -232,7 +235,7 @@ mod drawn {
         Harness::builder().with_size(egui::vec2(900.0, 700.0)).with_context_setup(crate::theme::use_system_font).build_ui_state(
             |ui, open: &mut Option<Window>| {
                 if let Some(w) = *open {
-                    *open = show(ui.ctx(), w);
+                    *open = show(ui.ctx(), w, &mut |_| {});
                 }
             },
             Some(window),
@@ -248,6 +251,20 @@ mod drawn {
         h.get_by_label("Close").click();
         h.run();
         assert_eq!(*h.state(), None);
+    }
+
+    #[test]
+    fn the_about_link_opens_the_website() {
+        let mut h = Harness::builder().with_size(egui::vec2(900.0, 700.0)).build_ui_state(
+            |ui, opened: &mut Vec<String>| {
+                show(ui.ctx(), Window::About, &mut |url| opened.push(url.into()));
+            },
+            Vec::new(),
+        );
+        h.run();
+        h.get_by_label("methodproduction.com").click();
+        h.run();
+        assert_eq!(*h.state(), [SUITE_WEBSITE]);
     }
 
     #[test]
