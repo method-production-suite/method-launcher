@@ -941,7 +941,8 @@ impl eframe::App for Launcher {
 
         self.confirm_quit(&ctx);
         if let Some(window) = self.help {
-            self.help = help::show(&ctx, window);
+            let next = help::show(&ctx, window, &mut |url| self.link(url));
+            self.help = next;
         }
         if ctx.input_mut(|i| i.consume_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Comma))) {
             self.open_settings();
