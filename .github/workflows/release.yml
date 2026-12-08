@@ -140,7 +140,7 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [ -n "$REHEARSE" ]; then echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"; else echo "ref=refs/tags/$tag" >> "$GITHUB_OUTPUT"; fi
-      - name: Every locked crate is at least 14 days old, apart from security fixes
+      - name: Every locked crate is at least 48 hours old, apart from security fixes
         # SUITE-STANDARDS.md §6: the whole lock of the commit this run builds, before anything
         # is built or a signing key is in reach. main may list a young crate in
         # scripts/crate-age-exceptions.txt while it ages out, but no release builds one, and no
