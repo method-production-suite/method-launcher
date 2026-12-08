@@ -6,7 +6,7 @@
 version: 2
 updates:
   # The Rust workspace. Cargo.lock pins every crate; a bump arrives only as one of these pull
-  # requests. The cooldown matches the 14-day crate-age check, so a version update is never
+  # requests. The cooldown matches the 48-hour crate-age check, so a version update is never
   # too young for CI.
   - package-ecosystem: cargo
     directory: /
@@ -16,7 +16,7 @@ updates:
     commit-message:
       prefix: "deps"
     cooldown:
-      default-days: 14
+      default-days: 2
       semver-major-days: 30
     groups:
       dependencies:

@@ -63,7 +63,7 @@ jobs:
           fi
           echo "checks=$rust" | tee -a "$GITHUB_OUTPUT"
   cooldown:
-    # Fails on crates published less than 14 days ago (scripts/check-crate-ages.py).
+    # Fails on crates published less than 48 hours ago (scripts/check-crate-ages.py).
     needs: changes
     if: needs.changes.outputs.checks == 'true'
     runs-on: ubuntu-latest
