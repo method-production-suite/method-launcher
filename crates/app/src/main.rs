@@ -30,6 +30,9 @@ const APP_NAME: &str = "Method Launcher";
 /// Wide enough for two cards side by side.
 const TWO_COLUMNS_FROM: f32 = 820.0;
 
+/// The smallest the window goes, in points.
+const MIN_WINDOW: egui::Vec2 = egui::vec2(760.0, 560.0);
+
 // The window's grid, in points: everything sits on multiples of 4.
 const PAD: f32 = 32.0;
 const CARD_GAP: f32 = 16.0;
@@ -67,7 +70,7 @@ fn main() -> eframe::Result<()> {
         Some("--rehearse-update") => std::process::exit(rehearse_update()),
         _ => {}
     }
-    let mut viewport = egui::ViewportBuilder::default().with_title(APP_NAME).with_inner_size([1000.0, 820.0]).with_min_inner_size([760.0, 560.0]);
+    let mut viewport = egui::ViewportBuilder::default().with_title(APP_NAME).with_inner_size([1000.0, 820.0]).with_min_inner_size(MIN_WINDOW);
     if let Some(icon) = decode_png(WINDOW_ICON) {
         viewport =
             viewport.with_icon(Arc::new(egui::IconData { width: icon.width() as u32, height: icon.height() as u32, rgba: icon.as_raw().to_vec() }));
@@ -1061,18 +1064,9 @@ impl eframe::App for Launcher {
                 ui.add_space(24.0);
                 ui.separator();
                 ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new("Every download comes from the app's own release on GitHub and is checked before anything is installed.")
-                            .size(13.0)
-                            .color(muted),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if link(ui, "methodproduction.com") {
-                            self.link("https://methodproduction.com");
-                        }
-                    });
-                });
+                if footer(ui) {
+                    self.link("https://methodproduction.com");
+                }
             });
         });
     }
@@ -1152,6 +1146,25 @@ fn recent_row(
         });
     });
     clicked
+}
+
+/// What the footer says about downloads.
+const DOWNLOADS_NOTE: &str = "Every download comes from the app's own release on GitHub and is checked before anything is installed.";
+
+/// The footer: the note on the left and the suite's site on the right. The link is laid out
+/// first, so in a narrow window the note wraps before it. Returns whether the link was clicked.
+fn footer(ui: &mut egui::Ui) -> bool {
+    let muted = ui.visuals().weak_text_color();
+    let row = egui::vec2(ui.available_width(), 0.0);
+    ui.allocate_ui_with_layout(row, egui::Layout::right_to_left(egui::Align::Min), |ui| {
+        ui.spacing_mut().item_spacing.x = 18.0;
+        let clicked = link(ui, "methodproduction.com");
+        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+            ui.label(egui::RichText::new(DOWNLOADS_NOTE).size(13.0).color(muted));
+        });
+        clicked
+    })
+    .inner
 }
 
 /// A quiet text link: muted, darker on hover, with the pointing hand.
@@ -1344,5 +1357,47 @@ mod recent_row_tests {
                 assert!(cells.last().is_some_and(|last| last.right() <= 660.0));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+    use egui_kittest::{Harness, kittest::Queryable};
+
+    /// From the narrowest window up, the note stops before the link, below what's above it.
+    #[test]
+    fn the_note_stops_before_the_link() {
+        // The scroll bar takes some of the width on some systems.
+        let narrowest = MIN_WINDOW.x - 2.0 * PAD;
+        for width in [narrowest - 20.0, narrowest, 1000.0 - 2.0 * PAD] {
+            let mut harness = Harness::builder()
+                .with_size(egui::vec2(width, 120.0))
+                .with_context_setup(|ctx: &egui::Context| {
+                    theme::apply(ctx);
+                    theme::use_system_font(ctx);
+                })
+                .build_ui(|ui| {
+                    ui.label("Above");
+                    footer(ui);
+                    ui.label("Below");
+                });
+            harness.run();
+            let rect = |text: &str| harness.get_by_label(text).rect();
+            let (above, note, site, below) = (rect("Above"), rect(DOWNLOADS_NOTE), rect("methodproduction.com"), rect("Below"));
+            assert!(note.right() <= site.left(), "{note:?} runs into {site:?} at {width}");
+            assert!(note.left() >= 0.0 && site.right() <= width, "{note:?} and {site:?} fit in {width}");
+            assert!(above.bottom() <= note.top().min(site.top()), "{above:?} {note:?} {site:?}");
+            assert!(note.bottom().max(site.bottom()) <= below.top(), "{note:?} {site:?} {below:?}");
+        }
+    }
+
+    /// Without this feature egui keeps a clipboard of its own, and nothing copied in the
+    /// launcher reaches any other app.
+    #[test]
+    fn the_build_has_the_system_clipboard() {
+        let manifest = include_str!("../../../Cargo.toml");
+        let eframe = manifest.lines().find(|line| line.starts_with("eframe = "));
+        assert!(eframe.is_some_and(|line| line.contains("\"clipboard\"")), "{eframe:?}");
     }
 }
